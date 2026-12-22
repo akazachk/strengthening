@@ -1595,6 +1595,7 @@ int processArgs(int argc, char** argv) {
       {"bb_strategy",           required_argument, 0, 'B'},
       {"cutlimit",              required_argument, 0, 'c'},
       {"disj_terms",            required_argument, 0, 'd'},
+      {"partial_bb_gomory_splits", required_argument, 0, 'S'*'2'},
       {"disj_options",          required_argument, 0, 'D'},
       {"file",                  required_argument, 0, 'f'},
       {"gomory",                required_argument, 0, 'g'},
@@ -1699,6 +1700,16 @@ int processArgs(int argc, char** argv) {
       case 'd': {
                   int val;
                   intParam param = intParam::DISJ_TERMS;
+                  if (!parseInt(optarg, val)) {
+                    error_msg(errorstring, "Error reading %s. Given value: %s.\n", params.name(param).c_str(), optarg);
+                    exit(1);
+                  }
+                  params.set(param, val);
+                  break;
+                }
+      case 'S'*'2': {
+                  int val;
+                  intParam param = intParam::PARTIAL_BB_GOMORY_SPLITS;
                   if (!parseInt(optarg, val)) {
                     error_msg(errorstring, "Error reading %s. Given value: %s.\n", params.name(param).c_str(), optarg);
                     exit(1);
@@ -1930,6 +1941,7 @@ int processArgs(int argc, char** argv) {
                 helpstring += "-d num terms, --disj_terms=num terms\n\tMaximum number of disjunctive terms or disjunctions to generate (depending on mode).\n";
                 helpstring += "--disj_options={num_terms1, num_terms2,...}\n\tNumber of terms to use in each round.\n";
                 helpstring += "-g +/- 0-3, --gomory=+/- 0-3\n\t0: do not use Gomory cuts, 1: generate Gomory cuts via CglGMI, 2: generate Gomory cuts via gmic.cpp, 3: try closed-form strengthening (<0: only gen, >0: also apply to LP).\n";
+                helpstring += "--partial_bb_gomory_splits=rule\n\tWhich splits the partial branch-and-bound tree may branch on. 0: variable splits (tree from Cbc); 1: variable splits (own tree); 2: variable splits and Gomory splits; 3: Gomory splits only.\n";
                 helpstring += "-m mode, --mode=mode\n\tMode for generating disjunction(s). 0: partial b&b tree, 1: splits, 2: crosses (not implemented), 3: custom, 4: do set of disj_terms.\n";
                 helpstring += "-r num rounds, --rounds=num rounds\n\tNumber of rounds of cuts to apply.\n";
                 helpstring += "-s 0/1/2, --strengthen=0/1/2\n\tWhether to strengthen cuts.\n";

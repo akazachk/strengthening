@@ -214,6 +214,7 @@ void CglAdvCut::generateCuts(const OsiSolverInterface& si, OsiCuts& cuts, const 
   // vpc_params.set(VPCParametersNamespace::GOMORY, this->params.get(StrengtheningParameters::GOMORY));
   vpc_params.set(VPCParametersNamespace::MAX_NUM_HOT_START_VIOL, this->params.get(StrengtheningParameters::MAX_NUM_HOT_START_VIOL));
   vpc_params.set(VPCParametersNamespace::MODE, this->params.get(StrengtheningParameters::MODE));
+  vpc_params.set(VPCParametersNamespace::PARTIAL_BB_GOMORY_SPLITS, this->params.get(StrengtheningParameters::PARTIAL_BB_GOMORY_SPLITS));
   vpc_params.set(VPCParametersNamespace::STRENGTHEN, this->params.get(StrengtheningParameters::STRENGTHEN));
   vpc_params.set(VPCParametersNamespace::USE_ALL_ONES, this->params.get(StrengtheningParameters::USE_ALL_ONES));
   vpc_params.set(VPCParametersNamespace::USE_ITER_BILINEAR, this->params.get(StrengtheningParameters::USE_ITER_BILINEAR));

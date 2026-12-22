@@ -231,6 +231,56 @@ void getCertificateTrivial(
 } /* getCertificateTrivial */
 
 /**
+ * @brief For inequality \p ineq_ind (a x >= b) of a disjunctive term, compute b - ell,
+ * where ell is a lower bound on a x that is valid for all feasible solutions of the original problem
+ *
+ * @details Uses DisjunctiveTerm::ineqs_lb when it is available;
+ * otherwise, ell is the minimum of a x over the relaxation in \p solver.
+ *
+ * @return false if the inequality is not in >= form or no finite lower bound is available
+ */
+static bool getTermIneqLowerBoundDiff(
+    /// [out] b - ell (nonnegative)
+    double& diff,
+    /// [in] disjunctive term
+    const DisjunctiveTerm& term,
+    /// [in] index of the inequality in term.ineqs
+    const int ineq_ind,
+    /// [in] original solver
+    const OsiSolverInterface* const solver) {
+  const OsiRowCut& ineq = term.ineqs[ineq_ind];
+  const double rhs = ineq.lb();
+  if (isInfinity(std::abs(rhs)) || !isInfinity(std::abs(ineq.ub()))) {
+    return false;
+  }
+  double lb = -1. * solver->getInfinity();
+  if (term.ineqs_lb.size() == term.ineqs.size()) {
+    lb = term.ineqs_lb[ineq_ind];
+  } else {
+    OsiSolverInterface* tmpSolver = solver->clone();
+    std::vector<double> obj(tmpSolver->getNumCols(), 0.);
+    const CoinPackedVector& row = ineq.row();
+    for (int i = 0; i < row.getNumElements(); i++) {
+      obj[row.getIndices()[i]] = row.getElements()[i];
+    }
+    tmpSolver->setObjective(obj.data());
+    tmpSolver->setObjSense(1.);
+    tmpSolver->setDblParam(OsiDblParam::OsiObjOffset, 0.);
+    tmpSolver->resolve();
+    checkSolverOptimality(tmpSolver, false);
+    if (tmpSolver->isProvenOptimal()) {
+      lb = tmpSolver->getObjValue();
+    }
+    if (tmpSolver) { delete tmpSolver; }
+  }
+  if (isInfinity(std::abs(lb))) {
+    return false;
+  }
+  diff = (rhs > lb) ? rhs - lb : 0.;
+  return true;
+} /* getTermIneqLowerBoundDiff */
+
+/**
  * @brief Attempt to strengthen coefficients of given cuts
  *
  * Required:
@@ -287,6 +337,23 @@ int strengthenCutS(
     disj_lb_diff[term_ind].resize(num_disj_ineqs, 0.0);
 
     for (int bound_ind = 0; bound_ind < num_disj_ineqs; bound_ind++) {
+      if (bound_ind >= num_common + (int) term.changed_var.size()) {
+        // General inequality of the term (not a bound change); these come after the bound changes
+        const int ineq_ind = bound_ind - num_common - term.changed_var.size();
+        if (!getTermIneqLowerBoundDiff(disj_lb_diff[term_ind][bound_ind], term, ineq_ind, solver)) {
+          warning_msg(warnstring,
+              "Cannot strengthen cut using this disjunction because inequality %d of term %d has no finite lower bound.\n",
+              ineq_ind, term_ind);
+          return 0;
+        }
+        if (!isZero(v[term_ind][solver->getNumRows() + bound_ind]) && !isZero(disj_lb_diff[term_ind][bound_ind])) {
+          lb_term[term_ind] += v[term_ind][solver->getNumRows() + bound_ind] * disj_lb_diff[term_ind][bound_ind];
+          if (isZero(lb_term[term_ind])) {
+            lb_term[term_ind] = 0.;
+          }
+        }
+        continue;
+      }
       const std::vector<int>& changed_var = (bound_ind < num_common) ? disj->common_changed_var : term.changed_var;
       const std::vector<int>& changed_bound = (bound_ind < num_common) ? disj->common_changed_bound : term.changed_bound;
       const std::vector<double>& changed_value = (bound_ind < num_common) ? disj->common_changed_value : term.changed_value;
@@ -467,6 +534,23 @@ int strengthenCut(
     disj_lb_diff[term_ind].resize(num_disj_ineqs, 0.0);
 
     for (int bound_ind = 0; bound_ind < num_disj_ineqs; bound_ind++) {
+      if (bound_ind >= num_common + (int) term.changed_var.size()) {
+        // General inequality of the term (not a bound change); these come after the bound changes
+        const int ineq_ind = bound_ind - num_common - term.changed_var.size();
+        if (!getTermIneqLowerBoundDiff(disj_lb_diff[term_ind][bound_ind], term, ineq_ind, solver)) {
+          warning_msg(warnstring,
+              "Cannot strengthen cut using this disjunction because inequality %d of term %d has no finite lower bound.\n",
+              ineq_ind, term_ind);
+          return 0;
+        }
+        if (!isZero(v[term_ind][solver->getNumRows() + bound_ind]) && !isZero(disj_lb_diff[term_ind][bound_ind])) {
+          lb_term[term_ind] += v[term_ind][solver->getNumRows() + bound_ind] * disj_lb_diff[term_ind][bound_ind];
+          if (isZero(lb_term[term_ind])) {
+            lb_term[term_ind] = 0.;
+          }
+        }
+        continue;
+      }
       const std::vector<int>& changed_var = (bound_ind < num_common) ? disj->common_changed_var : term.changed_var;
       const std::vector<int>& changed_bound = (bound_ind < num_common) ? disj->common_changed_bound : term.changed_bound;
       const std::vector<double>& changed_value = (bound_ind < num_common) ? disj->common_changed_value : term.changed_value;
@@ -624,8 +708,8 @@ bool strengthenCutCoefficient(
   // Can it happen that one of the multipliers is on the lower bound, and one is on the upper bound?
   if (lt_zero_ind != -1 && gt_zero_ind != -1) {
     const int num_common = (int) disj->common_changed_var.size() + disj->common_ineqs.size();
-    const double uk0 = v[lt_zero_ind][solver->getNumRows() + num_common + disj->terms[lt_zero_ind].changed_var.size() + var];
-    const double uk1 = v[gt_zero_ind][solver->getNumRows() + num_common + disj->terms[gt_zero_ind].changed_var.size() + var];
+    const double uk0 = v[lt_zero_ind][solver->getNumRows() + num_common + disj->terms[lt_zero_ind].changed_var.size() + disj->terms[lt_zero_ind].ineqs.size() + var];
+    const double uk1 = v[gt_zero_ind][solver->getNumRows() + num_common + disj->terms[gt_zero_ind].changed_var.size() + disj->terms[gt_zero_ind].ineqs.size() + var];
     if (!isZero(uk0) && !isZero(uk1)) {
       warning_msg(warnstring,
           "CHECK: The u^t_k multipliers on variable k = %d are of different signs: u^{%d}_k = %.6e, u^{%d}_k = %.6e."

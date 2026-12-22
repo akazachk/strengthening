@@ -1696,6 +1696,32 @@ void setCertificateInfo(
           elements[prev_ind] += coeff;
         }
       } // loop over disj term ineqs
+
+      // General inequalities of the term (in >= form), which come after the bound changes in the certificate
+      for (int ineq_ind = 0; ineq_ind < (int) term.ineqs.size(); ineq_ind++) {
+        const double uk0 = v[term_ind][num_rows + num_common_rows + num_disj_ineqs + ineq_ind];
+        if (isZero(uk0, EPS)) continue;
+
+        const CoinPackedVector& row = term.ineqs[ineq_ind].row();
+        rhs += uk0 * term.ineqs[ineq_ind].lb();
+        for (int el = 0; el < row.getNumElements(); el++) {
+          const int var = row.getIndices()[el];
+          const double coeff = uk0 * row.getElements()[el];
+          int prev_ind = -1;
+          for (int i = 0; i < (int) indices.size(); i++) {
+            if (indices[i] == var) {
+              prev_ind = i;
+              break;
+            }
+          }
+          if (prev_ind == -1) {
+            indices.push_back(var);
+            elements.push_back(coeff);
+          } else {
+            elements[prev_ind] += coeff;
+          }
+        }
+      } // loop over general disj term ineqs
       if ((int) indices.size() > 0) {
         facetLHS.push_back(CoinPackedVector((int) indices.size(), indices.data(), elements.data()));
         facetRHS.push_back(rhs);
@@ -1745,7 +1771,7 @@ void setCertificateInfo(
     for (int var = 0; var < num_cols; var++) {
       int lt_zero_ind = -1, gt_zero_ind = -1;
       for (int term_ind = 0; term_ind < disj->num_terms; term_ind++) {
-        const int num_disj_ineqs = (int) disj->terms[term_ind].changed_var.size();
+        const int num_disj_ineqs = (int) disj->terms[term_ind].changed_var.size() + disj->terms[term_ind].ineqs.size();
         const double ukt = v[term_ind][num_rows + num_common_rows + num_disj_ineqs + var];
         if (lessThanVal(ukt, 0, EPS)) {
           if (lt_zero_ind == -1) lt_zero_ind = term_ind;
