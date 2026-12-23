@@ -1151,15 +1151,17 @@ void setRCVMIPHintOrStart(
       const int term_cert_var_ind = num_nonbound_constrs + disj->terms[term_ind].changed_var.size() + disj->terms[term_ind].ineqs.size() + col_ind;
       const double v_val = v[term_ind][term_cert_var_ind];
 
-      // If positive then this is corresponds to a multiplier on the lower bound
+      // If negative then this corresponds to a multiplier on the upper bound;
+      // the RCVMIP variable for the row -x >= -ub is nonnegative, so the sign is flipped
+      // (getCertificateFromRCVMIPSolution does the reverse)
       if (lessThanVal(v_val, 0.)) {
-        vars[curr_rcvmip_ind].set(GRB_HINT_OR_START, v_val / scale);
+        vars[curr_rcvmip_ind].set(GRB_HINT_OR_START, -1. * v_val / scale);
         set_delta = true;
       } else {
         vars[curr_rcvmip_ind].set(GRB_HINT_OR_START, 0.);
       }
       num_vars_set++;
-    } // loop over terms for lb
+    } // loop over terms for ub
     
     const int rcvmip_delta_ind = delta_var_start + atilde_row_ind;
     if (set_delta) {

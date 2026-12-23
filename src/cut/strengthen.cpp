@@ -358,6 +358,10 @@ int strengthenCutS(
         }
         continue;
       }
+      if (isZero(v[term_ind][solver->getNumRows() + bound_ind])) {
+        // The bound change is not used by the certificate, so its lower bound is not needed
+        continue;
+      }
       const std::vector<int>& changed_var = (bound_ind < num_common) ? disj->common_changed_var : term.changed_var;
       const std::vector<int>& changed_bound = (bound_ind < num_common) ? disj->common_changed_bound : term.changed_bound;
       const std::vector<double>& changed_value = (bound_ind < num_common) ? disj->common_changed_value : term.changed_value;
@@ -557,6 +561,10 @@ int strengthenCut(
             lb_term[term_ind] = 0.;
           }
         }
+        continue;
+      }
+      if (isZero(v[term_ind][solver->getNumRows() + bound_ind])) {
+        // The bound change is not used by the certificate, so its lower bound is not needed
         continue;
       }
       const std::vector<int>& changed_var = (bound_ind < num_common) ? disj->common_changed_var : term.changed_var;
