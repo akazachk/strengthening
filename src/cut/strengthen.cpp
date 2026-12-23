@@ -340,6 +340,10 @@ int strengthenCutS(
       if (bound_ind >= num_common + (int) term.changed_var.size()) {
         // General inequality of the term (not a bound change); these come after the bound changes
         const int ineq_ind = bound_ind - num_common - term.changed_var.size();
+        if (isZero(v[term_ind][solver->getNumRows() + bound_ind])) {
+          // The inequality is not used by the certificate, so its lower bound is not needed
+          continue;
+        }
         if (!getTermIneqLowerBoundDiff(disj_lb_diff[term_ind][bound_ind], term, ineq_ind, solver)) {
           warning_msg(warnstring,
               "Cannot strengthen cut using this disjunction because inequality %d of term %d has no finite lower bound.\n",
@@ -537,6 +541,10 @@ int strengthenCut(
       if (bound_ind >= num_common + (int) term.changed_var.size()) {
         // General inequality of the term (not a bound change); these come after the bound changes
         const int ineq_ind = bound_ind - num_common - term.changed_var.size();
+        if (isZero(v[term_ind][solver->getNumRows() + bound_ind])) {
+          // The inequality is not used by the certificate, so its lower bound is not needed
+          continue;
+        }
         if (!getTermIneqLowerBoundDiff(disj_lb_diff[term_ind][bound_ind], term, ineq_ind, solver)) {
           warning_msg(warnstring,
               "Cannot strengthen cut using this disjunction because inequality %d of term %d has no finite lower bound.\n",

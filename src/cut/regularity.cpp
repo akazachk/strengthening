@@ -1007,7 +1007,8 @@ int computeNonzeroIndicesAndRankOfRCVMIPSolution(
     cols.push_back(col_ind);
   } // loop over column for lb
 
-  const int certificate_rank = SHOULD_COMPUTE_RANK ? computeRank(&Atilde, rows, cols) : -1;
+  // Empty index sets would be read by computeRank as a request for the rank of the whole matrix
+  const int certificate_rank = !SHOULD_COMPUTE_RANK ? -1 : ((rows.empty() && cols.empty()) ? 0 : computeRank(&Atilde, rows, cols));
   return certificate_rank;
 } /* computeNonzeroIndicesAndRankOfRCVMIPSolution */
 
@@ -1108,7 +1109,7 @@ void setRCVMIPHintOrStart(
       const int curr_rcvmip_ind = rcvmip_term_var_start_ind + atilde_row_ind;
       
       // Get the index inside of the certificate v
-      const int term_cert_var_ind = num_nonbound_constrs + disj->terms[term_ind].changed_var.size() + col_ind;
+      const int term_cert_var_ind = num_nonbound_constrs + disj->terms[term_ind].changed_var.size() + disj->terms[term_ind].ineqs.size() + col_ind;
       const double v_val = v[term_ind][term_cert_var_ind];
 
       // If positive then this is corresponds to a multiplier on the lower bound
@@ -1147,7 +1148,7 @@ void setRCVMIPHintOrStart(
       const int curr_rcvmip_ind = rcvmip_term_var_start_ind + atilde_row_ind;
       
       // Get the index inside of the certificate v
-      const int term_cert_var_ind = num_nonbound_constrs + disj->terms[term_ind].changed_var.size() + col_ind;
+      const int term_cert_var_ind = num_nonbound_constrs + disj->terms[term_ind].changed_var.size() + disj->terms[term_ind].ineqs.size() + col_ind;
       const double v_val = v[term_ind][term_cert_var_ind];
 
       // If positive then this is corresponds to a multiplier on the lower bound
@@ -2201,7 +2202,10 @@ RegularityStatus analyzeCertificateRegularity(
     const StrengtheningParameters::Parameters& params) {
   std::vector<int> rows;
   std::vector<int> cols;
-  for (int row = 0; row < solver->getNumRows() + (int) disj->common_changed_var.size(); row++) {
+  // Rows of Atilde: original constraints, then the globally-valid bound changes and inequalities of the disjunction
+  // (the inequalities defining the terms come next in the certificate, but they are not part of Atilde)
+  const int num_nonbound_constrs = solver->getNumRows() + disj->common_changed_var.size() + disj->common_ineqs.size();
+  for (int row = 0; row < num_nonbound_constrs; row++) {
     for (int term = 0; term < disj->num_terms; term++) {
       // if (!isZero(v[term][row]) && disj->terms[term].is_feasible) {
       if (!isZero(v[term][row])) {
@@ -2213,7 +2217,7 @@ RegularityStatus analyzeCertificateRegularity(
 
   for (int col = 0; col < solver->getNumCols(); col++) {
     for (int term = 0; term < disj->num_terms; term++) {
-      const int first_col_ind = solver->getNumRows() + disj->common_changed_var.size() + disj->terms[term].changed_var.size();
+      const int first_col_ind = num_nonbound_constrs + disj->terms[term].changed_var.size() + disj->terms[term].ineqs.size();
       // if (!isZero(v[term][first_col_ind + col]) && disj->terms[term].is_feasible) {
       if (!isZero(v[term][first_col_ind + col])) {
         cols.push_back(col);
@@ -2227,7 +2231,9 @@ RegularityStatus analyzeCertificateRegularity(
   //   prepareAtilde(Atilde, btilde, disj, solver, logfile);
   // }
 
-  certificate_rank = computeRank(&Atilde, rows, cols);
+  // If the certificate uses only the inequalities defining the terms, the submatrix is empty
+  // (computeRank would treat empty index sets as a request for the rank of the whole matrix)
+  certificate_rank = (rows.empty() && cols.empty()) ? 0 : computeRank(&Atilde, rows, cols);
   num_nonzero_multipliers = rows.size() + cols.size();
   assert( certificate_rank <= num_nonzero_multipliers );
 
